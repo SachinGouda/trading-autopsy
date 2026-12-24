@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local / Private Trading Data (NEVER commit real tradebooks or configs!)
+*.local.csv
+tradebook*.csv
+private_data/
+config.json
+.env
+.env.*

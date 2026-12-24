@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trading Autopsy — Behavioral Bias Detector for Zerodha Kite CLI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="./static/styles.css" />
+</head>
+<body>
+  <!-- Top Editorial Masthead -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-monogram">TA</div>
+        <div>
+          <div class="brand-eyebrow">FORENSIC TRADE JOURNAL · ZERODHA KITE CLI</div>
+          <h1>Trading Autopsy</h1>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="kite-status-pill" class="status-pill status-idle" title="Local Zerodha Kite CLI status">
+          <span class="dot"></span>
+          <span id="kite-status-text">Checking Kite CLI...</span>
+        </div>
+        <div class="badge-readonly" title="Strictly read-only — never places trades or reads credentials">
+          READ-ONLY
+        </div>
+        <button id="open-wrapped-btn" class="btn btn-primary" disabled>
+          <span class="btn-dot"></span> Wrapped Dossier
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Data Source Selector -->
+    <section class="source-panel glass">
+      <div class="source-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="demo"><span class="tab-num">01</span> Demo Personas</button>
+        <button class="tab-btn" data-tab="csv"><span class="tab-num">02</span> Zerodha Console CSV</button>
+        <button class="tab-btn" data-tab="kite"><span class="tab-num">03</span> Live Kite CLI (Today)</button>
+      </div>
+
+      <!-- Tab 1: Demo Personas -->
+      <div id="tab-demo" class="tab-content active">
+        <p class="tab-hint">Explore synthetic NSE trader personas (zero real account data) — switch personas to see how each behavioral bias shapes the equity curve.</p>
+        <div id="persona-grid" class="persona-grid"></div>
+      </div>
+
+      <!-- Tab 2: Zerodha Console CSV -->
+      <div id="tab-csv" class="tab-content">
+        <div class="csv-layout">
+          <label class="dropzone" id="csv-dropzone">
+            <input type="file" id="csv-file-input" accept=".csv" hidden />
+            <div class="dropzone-icon">📊</div>
+            <div class="dropzone-title">Drop Zerodha Console Tradebook CSV here</div>
+            <div class="dropzone-sub">Processed 100% locally in your browser/machine · never uploaded to any cloud</div>
+          </label>
+          <div class="csv-controls">
+            <label class="toggle-row">
+              <input type="checkbox" id="csv-enrich-toggle" />
+              <span>Enrich entries & exits with live <code>kite --json historical candles</code> (enables FOMO & Post-Exit Drift)</span>
+            </label>
+            <div class="csv-btn-row">
+              <button id="load-sample-csv-btn" class="btn btn-secondary">Load Sample Console CSV</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Live Kite CLI -->
+      <div id="tab-kite" class="tab-content">
+        <div class="live-kite-box">
+          <div>
+            <h3>Run Live Read-Only Session Autopsy</h3>
+            <p class="tab-hint">
+              Executes <code>kite --json orders trades</code> + <code>kite --json historical candles</code> locally.
+              Zero writes, zero credential reads. (Note: Kite API returns today's trades; for multi-month history, use the Console CSV tab.)
+            </p>
+          </div>
+          <button id="run-kite-live-btn" class="btn btn-primary">⚡ Fetch Today's Kite Trades</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Status / Error Banner -->
+    <div id="alert-banner" class="alert-banner hidden"></div>
+
+    <!-- Loading Skeleton -->
+    <div id="loading-state" class="loading-state hidden">
+      <div class="spinner"></div>
+      <p>Running behavioral autopsy on fills & candles...</p>
+    </div>
+
+    <!-- Empty Round-Trips Notice -->
+    <section id="empty-state" class="glass empty-state hidden">
+      <div class="empty-icon">🩺</div>
+      <h2 id="empty-title">No Completed Round-Trip Trades Yet</h2>
+      <p id="empty-message"></p>
+      <div class="empty-actions">
+        <button id="empty-try-demo-btn" class="btn btn-primary">Explore Demo Personas</button>
+        <button id="empty-try-csv-btn" class="btn btn-secondary">Try Sample Console CSV</button>
+      </div>
+    </section>
+
+    <!-- Autopsy Results Dashboard -->
+    <div id="dashboard" class="dashboard hidden">
+      <!-- Hero Archetype Card -->
+      <section class="hero-card glass">
+        <div class="hero-left">
+          <div class="eyebrow-row">
+            <span id="source-pill" class="chip chip-muted"></span>
+            <span id="candle-pill" class="chip chip-cyan"></span>
+          </div>
+          <div class="hero-kicker">BEHAVIORAL ARCHETYPE</div>
+          <h2 id="archetype-name" class="hero-title"></h2>
+          <p id="archetype-sub" class="hero-sub"></p>
+          <div class="hero-actions">
+            <button id="hero-wrapped-btn" class="btn btn-primary">▶ Play Wrapped Story</button>
+            <button id="copy-summary-btn" class="btn btn-secondary">📋 Copy Shareable Summary</button>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="health-ring-wrap">
+            <span class="info-tip tip-right ring-tip" tabindex="0" aria-label="DNA Health info" data-tip="Average of your 5 Behavioral DNA scores (0–100): Discipline, Patience, Entry Timing, Risk Control, and Consistency. Higher is healthier.">i</span>
+            <svg class="health-ring" viewBox="0 0 120 120">
+              <circle class="ring-bg" cx="60" cy="60" r="52" />
+              <circle id="health-ring-arc" class="ring-fill" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="health-ring-center">
+              <div id="health-score-val" class="health-score-val">--</div>
+              <div class="health-score-label">DNA HEALTH</div>
+            </div>
+          </div>
+          <div class="tax-callout">
+            <div class="tax-label">
+              ESTIMATED BEHAVIORAL TAX
+              <span class="info-tip tip-right" tabindex="0" aria-label="Estimated Behavioral Tax info" data-tip="Extra realized P&amp;L you would have kept if every trade flagged as Revenge or FOMO had been skipped: max(0, Disciplined Counterfactual P&amp;L − Actual Gross P&amp;L).">i</span>
+            </div>
+            <div id="tax-value" class="tax-value">₹0</div>
+            <div class="tax-sub">Extra P&L if Revenge & FOMO trades were skipped</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- KPI Strip -->
+      <section id="kpi-strip" class="kpi-strip"></section>
+
+      <!-- Centerpiece Chart: Real vs Clean Counterfactual Equity Curve -->
+      <section class="chart-card glass featured-chart">
+        <div class="card-header">
+          <div>
+            <h3>
+              Real Equity Curve vs. Disciplined Counterfactual
+              <span class="info-tip tip-left" tabindex="0" aria-label="Equity Curve info" data-tip="Purple solid line: your actual cumulative Gross P&amp;L after each closed trade (red dots = Revenge/FOMO). Green dashed line: exact same history with Revenge &amp; FOMO trades removed.">i</span>
+            </h3>
+            <p class="card-sub">Your actual cumulative P&L compared to the exact same account if Revenge & FOMO trades were skipped</p>
+          </div>
+          <span id="counterfactual-badge" class="chip chip-emerald"></span>
+        </div>
+        <div class="chart-wrap chart-wrap-lg">
+          <canvas id="equity-chart"></canvas>
+        </div>
+      </section>
+
+      <!-- 2x2 Visual Analytics Grid -->
+      <section class="charts-grid">
+        <div class="chart-card glass">
+          <div class="card-header">
+            <div>
+              <h3>
+                Behavioral DNA Radar
+                <span class="info-tip tip-left" tabindex="0" aria-label="Behavioral DNA Radar info" data-tip="Scores 0–100 (higher = healthier) across 5 pillars: Discipline (Revenge/Overtrading), Patience (holding winners vs losers), Entry Timing (FOMO chases), Risk Control (Profit Factor), and Consistency (session giveback).">i</span>
+              </h3>
+              <p class="card-sub">0–100 health scores across 5 trading psychology pillars</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="dna-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card glass">
+          <div class="card-header">
+            <div>
+              <h3>
+                Session Giveback ("Clock Watch")
+                <span class="info-tip tip-right" tabindex="0" aria-label="Session Giveback info" data-tip="Groups trades by entry timestamp (IST) into 4 NSE sessions: Opening Bell (09:15–10:15), Mid-Morning (10:15–12:00), Midday Chop (12:00–14:00), and Closing Rush (14:00–15:30). Hover bars for win rate.">i</span>
+              </h3>
+              <p class="card-sub">Net P&L across Indian market windows (IST)</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="session-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card glass">
+          <div class="card-header">
+            <div>
+              <h3>
+                Post-Exit Price Drift ("Sold Too Early?")
+                <span class="info-tip tip-left" tabindex="0" aria-label="Post-Exit Drift info" data-tip="Uses historical OHLCV candles to measure average % price move in your trade's direction at +1h, +1d, and +5d after exit. Rising amber line = winners kept rallying after you exited.">i</span>
+              </h3>
+              <p class="card-sub">Average favorable % move after you closed winners vs. losers</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="drift-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card glass">
+          <div class="card-header">
+            <div>
+              <h3>Trade Spotlights</h3>
+              <p class="card-sub">Your cleanest edge, biggest regret, and sharpest tilt</p>
+            </div>
+          </div>
+          <div id="spotlights-list" class="spotlights-list"></div>
+        </div>
+      </section>
+
+      <!-- 5 Bias Diagnostic Cards -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2>Behavioral Bias Diagnosis</h2>
+          <p>Deterministic signals computed from trade sequencing, sizing ratios, session timestamps, and OHLCV candles</p>
+        </div>
+        <div id="biases-grid" class="biases-grid"></div>
+      </section>
+
+      <!-- Round-Trip Autopsy Ledger -->
+      <section class="glass ledger-card">
+        <div class="card-header ledger-header">
+          <div>
+            <h3>Round-Trip Trade Autopsy Ledger</h3>
+            <p class="card-sub">FIFO-matched trades annotated with behavioral flags and post-exit continuation</p>
+          </div>
+          <div id="ledger-filters" class="filter-pills">
+            <button class="pill active" data-filter="all">All</button>
+            <button class="pill" data-filter="revenge">🔥 Revenge</button>
+            <button class="pill" data-filter="fomo">⚡ FOMO</button>
+            <button class="pill" data-filter="early">⏳ Sold Early</button>
+            <button class="pill" data-filter="winner">✅ Winners</button>
+            <button class="pill" data-filter="loser">❌ Losers</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Entry → Exit (IST)</th>
+                <th>Hold</th>
+                <th>Qty</th>
+                <th class="num">Gross P&L</th>
+                <th class="num">Post +1d</th>
+                <th class="num">Entry Vol</th>
+                <th>Behavioral Tags</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>Built on Zerodha's open-source <code>kite-cli</code> · Strictly read-only &amp; 100% local · Retrospective behavioral journaling only — no buy/sell calls, stock tips, or order execution (not SEBI-registered investment advice).</span>
+  </footer>
+
+  <!-- Spotify-Wrapped Story Modal -->
+  <div id="wrapped-modal" class="modal hidden" aria-modal="true" role="dialog">
+    <div class="modal-backdrop" id="wrapped-backdrop"></div>
+    <div class="wrapped-deck">
+      <div id="wrapped-progress" class="wrapped-progress"></div>
+      <button id="wrapped-close" class="wrapped-close" aria-label="Close">✕</button>
+      <div id="wrapped-slide-card" class="wrapped-slide-card">
+        <div id="slide-kicker" class="slide-kicker"></div>
+        <h2 id="slide-title" class="slide-title"></h2>
+        <div id="slide-stat" class="slide-stat"></div>
+        <div id="slide-stat-label" class="slide-stat-label"></div>
+        <p id="slide-body" class="slide-body"></p>
+      </div>
+      <div class="wrapped-nav">
+        <button id="slide-prev" class="btn btn-secondary">← Prev</button>
+        <span id="slide-counter" class="slide-counter">1 / 6</span>
+        <button id="slide-next" class="btn btn-primary">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./static/demo_data.js"></script>
+  <script src="./static/app.js"></script>
+</body>
+</html>
